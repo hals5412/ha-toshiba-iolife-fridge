@@ -95,6 +95,12 @@
       "estimated_daily_energy": {
         "name": "電力：推定消費電力量（直近24時間）"
       },
+      "last_status_received": {
+        "name": "状態全体の最終受信時刻"
+      },
+      "last_query_response_received": {
+        "name": "問い合わせ応答の最終受信時刻"
+      },
       "error_code": {
         "name": "エラーコード"
       },

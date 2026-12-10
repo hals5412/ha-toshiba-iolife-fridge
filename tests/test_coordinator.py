@@ -9,6 +9,7 @@ import dataclasses
 import importlib
 import sys
 import types
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Generic, TypeVar
 
@@ -222,3 +223,49 @@ def test_unknown_eco_notification_is_marked_as_received() -> None:
     data = asyncio.run(scenario()).data
     assert data.eco_status is None
     assert data.eco_status_received is True
+
+
+def test_receipt_timestamps_distinguish_query_and_notifications(monkeypatch) -> None:
+    current = datetime(2026, 12, 11, tzinfo=UTC)
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            assert tz is UTC
+            return current
+
+    monkeypatch.setattr(protocol, "datetime", Clock)
+
+    async def scenario():
+        nonlocal current
+        coordinator = _coordinator()
+        dispatch = coordinator._connection._dispatch
+        body = bytes(63)
+
+        dispatch(0x04, body)
+        first = current
+        assert coordinator.data.last_status_received == first
+        assert coordinator.data.last_query_response_received is None
+
+        current += timedelta(seconds=1)
+        dispatch(0x03, body)
+        query = current
+        assert coordinator.data.last_status_received == query
+        assert coordinator.data.last_query_response_received == query
+
+        current += timedelta(seconds=1)
+        dispatch(0x04, body)
+        pushed = current
+        assert coordinator.data.last_status_received == pushed
+        assert coordinator.data.last_query_response_received == query
+
+        current += timedelta(seconds=1)
+        dispatch(0x04, bytes([0x22, 1, 0]))
+        dispatch(0x04, bytes([0x05, 0, 1]))
+        dispatch(0x03, body[:2])
+        assert coordinator.data.door_chilling is True
+        assert coordinator.data.eco_status == "eco"
+        assert coordinator.data.last_status_received == pushed
+        assert coordinator.data.last_query_response_received == query
+
+    asyncio.run(scenario())

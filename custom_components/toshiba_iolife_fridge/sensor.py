@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -38,7 +39,9 @@ from .protocol import (
 
 @dataclass(frozen=True, kw_only=True)
 class FridgeSensorDescription(SensorEntityDescription):
-    value_fn: Callable[[FridgeStatus], str | int | float | None]
+    value_fn: Callable[[FridgeStatus], str | int | float | datetime | None]
+    # 通信が止まっても利用不可にせず、最後の値を表示し続ける (受信時刻の確認用)
+    available_while_disconnected: bool = False
 
 
 SENSORS: tuple[FridgeSensorDescription, ...] = (
@@ -115,6 +118,20 @@ SENSORS: tuple[FridgeSensorDescription, ...] = (
         value_fn=lambda s: s.estimated_daily_energy,
     ),
     FridgeSensorDescription(
+        key="last_status_received",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        available_while_disconnected=True,
+        value_fn=lambda s: s.last_status_received,
+    ),
+    FridgeSensorDescription(
+        key="last_query_response_received",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        available_while_disconnected=True,
+        value_fn=lambda s: s.last_query_response_received,
+    ),
+    FridgeSensorDescription(
         key="error_code",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda s: s.error_code,
@@ -144,7 +161,13 @@ class FridgeSensor(FridgeEntity, SensorEntity):
         self.entity_description = description
 
     @property
-    def native_value(self) -> str | int | float | None:
+    def available(self) -> bool:
+        if self.entity_description.available_while_disconnected:
+            return self.coordinator.data is not None
+        return super().available
+
+    @property
+    def native_value(self) -> str | int | float | datetime | None:
         return self.entity_description.value_fn(self.coordinator.data)
 
 
@@ -168,7 +191,7 @@ class FridgeRestoreSensor(FridgeSensor, RestoreEntity):
             self._restored = last.state
 
     @property
-    def native_value(self) -> str | int | float | None:
+    def native_value(self) -> str | int | float | datetime | None:
         if self.coordinator.data.eco_status_received:
             return super().native_value
         return self._restored

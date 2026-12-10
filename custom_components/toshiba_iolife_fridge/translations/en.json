@@ -95,6 +95,12 @@
       "estimated_daily_energy": {
         "name": "Estimated energy (last 24 hours)"
       },
+      "last_status_received": {
+        "name": "Last full status received"
+      },
+      "last_query_response_received": {
+        "name": "Last query response received"
+      },
       "error_code": {
         "name": "Error code"
       },

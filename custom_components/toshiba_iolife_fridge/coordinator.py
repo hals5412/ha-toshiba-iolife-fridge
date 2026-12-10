@@ -80,6 +80,10 @@ class FridgeCoordinator(DataUpdateCoordinator[FridgeStatus]):
         # ドアのように base にも含まれる値は、新しい base を優先する。
         if self.data is not None:
             carried = {name: getattr(self.data, name) for name in NON_BASE_FIELDS}
+            if status.last_query_response_received is None:
+                carried["last_query_response_received"] = (
+                    self.data.last_query_response_received
+                )
             # 電力量は問い合わせ応答でだけ更新する (自発通知では None)
             if status.estimated_daily_energy is None:
                 carried["estimated_daily_energy"] = self.data.estimated_daily_energy

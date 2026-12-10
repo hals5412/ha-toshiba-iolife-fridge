@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from midealocal.exceptions import MideaLocalError
 from midealocal.packet_builder import PacketBuilder
@@ -145,6 +146,8 @@ class FridgeStatus:
     eco_status: str | None = None
     # かってにエコの通知を一度でも受け取ったか (未知の値で eco_status が None の場合も True)
     eco_status_received: bool = False
+    last_status_received: datetime | None = None
+    last_query_response_received: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -528,12 +531,17 @@ class FridgeConnection:
         if function_type == FUNCTION_TYPE_BASE and len(body) >= BASE_BODY_MIN_LENGTH:
             self._session_received = True
             self._last_status = time.monotonic()
+            received = datetime.now(UTC)
             status = parse_base_status(body)
-            if data_type != DATA_TYPE_QUERY_RESPONSE:
+            if data_type == DATA_TYPE_QUERY_RESPONSE:
+                status = dataclasses.replace(
+                    status, last_query_response_received=received
+                )
+            else:
                 # 自発通知の電力量 [14..15] は何時間〜何日も更新されない古い値で、
                 # 問い合わせ応答の値 (直近24時間、毎時更新) と食い違うため使わない
                 status = dataclasses.replace(status, estimated_daily_energy=None)
-            self._on_status(status)
+            self._on_status(dataclasses.replace(status, last_status_received=received))
         elif function_type == FUNCTION_TYPE_DOOR_INFO:
             self._on_door_info(parse_door_info(body))
         elif function_type == FUNCTION_TYPE_ECO_INFO and len(body) >= ECO_INFO_BODY_MIN_LENGTH:
